@@ -1,0 +1,17 @@
+{
+  "name": "cellscope",
+  "private": true,
+  "description": "CellScope — microscopy image analysis & research collaboration platform (Team Pacifista, CSE 3422)",
+  "scripts": {
+    "setup": "npm install && npm --prefix frontend install",
+    "dev": "npm --prefix frontend run dev",
+    "dev:api": "python -m uvicorn app.main:app --reload --port 8000 --app-dir backend",
+    "dev:all": "concurrently -k -n web,api -c cyan,magenta \"npm run dev\" \"npm run dev:api\"",
+    "build": "npm --prefix frontend run build",
+    "test": "npm --prefix frontend test",
+    "typecheck": "npm --prefix frontend run typecheck"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0"
+  }
+}

@@ -1,0 +1,15 @@
+node_modules
+dist
+.env
+.env.local
+*.log
+.DS_Store
+# python
+__pycache__/
+*.pyc
+.venv/
+backend/*.db
+backend/uploads/
+backend/storage/
+backend/*.db-wal
+backend/*.db-shm
