@@ -1,0 +1,15 @@
+fastapi>=0.121
+uvicorn[standard]>=0.29
+SQLAlchemy>=2,<3
+PyJWT>=2.10,<3
+pwdlib[argon2]>=0.2,<1
+pydantic[email]>=2,<3
+python-multipart>=0.0.20
+Pillow>=11
+opencv-python-headless>=4.10,<5
+numpy>=2
+scipy>=1.15
+scikit-image>=0.25
+reportlab>=4
+httpx>=0.27,<1
+python-dotenv>=1
