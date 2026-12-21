@@ -1,8 +1,8 @@
-import { MousePointer2, PlusCircle, Redo2, Save, Trash2, Undo2, RotateCcw } from 'lucide-react';
+import { MousePointer2, Pentagon, PlusCircle, Redo2, RotateCcw, Save, Trash2, Undo2 } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { cn } from '../../lib/cn';
 
-export type Tool = 'select' | 'add';
+export type Tool = 'select' | 'add' | 'polygon';
 
 export function EditToolbar({
   tool,
@@ -47,7 +47,8 @@ export function EditToolbar({
     <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-muted p-2">
       <div className="glass-pill flex p-1">
         {toolBtn('select', 'Select', <MousePointer2 className="h-4 w-4" />)}
-        {toolBtn('add', 'Add object', <PlusCircle className="h-4 w-4" />)}
+        {toolBtn('add', 'Ellipse', <PlusCircle className="h-4 w-4" />)}
+        {toolBtn('polygon', 'Polygon', <Pentagon className="h-4 w-4" />)}
       </div>
       <Button size="sm" variant="danger" icon={<Trash2 className="h-3.5 w-3.5" />} disabled={!canDelete} onClick={onDelete}>
         Delete
@@ -58,7 +59,8 @@ export function EditToolbar({
         <Button size="sm" variant="ghost" aria-label="Reset changes" title="Reset all changes" disabled={!dirty} onClick={onReset} icon={<RotateCcw className="h-4 w-4" />} />
       </div>
       <div className="ml-auto flex items-center gap-3">
-        {tool === 'add' && <span className="hidden text-xs text-lime-800 sm:inline">Drag on the image to draw a new object</span>}
+        {tool === 'add' && <span className="hidden text-xs text-lime-800 sm:inline">Drag on the image to draw an ellipse</span>}
+        {tool === 'polygon' && <span className="hidden text-xs text-lime-800 sm:inline">Click points to trace a boundary; Enter or click first point to close</span>}
         <Button size="sm" variant="primary" disabled={!dirty} onClick={onSave} icon={<Save className="h-3.5 w-3.5" />}>
           Save as new version
         </Button>
