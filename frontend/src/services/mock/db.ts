@@ -3,6 +3,7 @@ import type {
   AnalysisRun,
   CellMeasurement,
   Experiment,
+  ExperimentCollaborator,
   ExperimentFile,
   QualityWarning,
   ReviewAnnotation,
@@ -28,6 +29,7 @@ export interface Db {
   reviews: ReviewAssignment[];
   comments: ReviewComment[];
   annotations: ReviewAnnotation[];
+  collaborators?: ExperimentCollaborator[];
 }
 
 export const DEMO_RESEARCHER = { email: 'demo.researcher@cellscope.dev', password: 'demo1234' };
@@ -52,6 +54,7 @@ function seed(): Db {
     reviews: [],
     comments: [],
     annotations: [],
+    collaborators: [],
   };
 }
 

@@ -15,6 +15,8 @@ from sqlalchemy import (
     String,
     Table,
     UniqueConstraint,
+    func,
+    or_,
     select,
 )
 from sqlalchemy.engine import Connection
@@ -138,6 +140,22 @@ annotations = Table(
     field("status"),
     field("createdAt"),
 )
+annotation_contours = Table(
+    "annotation_contours",
+    metadata,
+    Column("annotationId", ForeignKey("annotations.id", ondelete="CASCADE"), primary_key=True),
+    field("contour", JSON),
+)
+collaborators = Table(
+    "collaborators",
+    metadata,
+    pk(),
+    ref("experimentId", "experiments"),
+    ref("userId", "users"),
+    ref("addedBy", "users"),
+    field("addedAt"),
+    UniqueConstraint("experimentId", "userId"),
+)
 activity = Table(
     "activity",
     metadata,
@@ -210,23 +228,74 @@ def create(db, table, **values):
 
 def visible(user):
     if user.role == "researcher":
-        return experiments.c.ownerId == user.id
+        shared = select(collaborators.c.experimentId).where(collaborators.c.userId == user.id)
+        return or_(experiments.c.ownerId == user.id, experiments.c.id.in_(shared))
     assigned = select(reviews.c.experimentId).where(reviews.c.reviewerId == user.id)
     return experiments.c.id.in_(assigned)
 
 
-def experiment_access(db, user, eid, edit=False):
+def is_collaborator(db, user, eid):
+    if user.role != "researcher":
+        return False
+    return bool(
+        db.scalar(
+            select(collaborators.c.id).where(
+                collaborators.c.experimentId == eid, collaborators.c.userId == user.id
+            )
+        )
+    )
+
+
+def experiment_access(db, user, eid, edit=False, owner_only=False):
     exp = get(db, experiments, eid)
     if exp["ownerId"] == user.id and user.role == "researcher":
+        return exp
+    if owner_only:
+        raise HTTPException(403, "Only the experiment owner can perform this action.")
+    if user.role == "researcher" and is_collaborator(db, user, eid):
         return exp
     if not edit and db.scalar(select(experiments.c.id).where(experiments.c.id == eid, visible(user))):
         return exp
     raise HTTPException(403, "You do not have access to this experiment.")
 
 
+def reviewer_allowed_run_ids(db, reviewer_id, experiment_id):
+    """Return runs assigned to a reviewer in an experiment plus their parentRunId ancestors."""
+    assigned = list(
+        db.scalars(
+            select(reviews.c.runId).where(
+                reviews.c.experimentId == experiment_id,
+                reviews.c.reviewerId == reviewer_id,
+            )
+        )
+    )
+    if not assigned:
+        return set()
+    parent_map = {
+        row["id"]: row["parentRunId"]
+        for row in db.execute(
+            select(runs.c.id, runs.c.parentRunId).where(runs.c.experimentId == experiment_id)
+        ).mappings()
+    }
+    allowed = set()
+    stack = list(assigned)
+    while stack:
+        current = stack.pop()
+        if current in allowed or current not in parent_map:
+            continue
+        allowed.add(current)
+        parent_id = parent_map[current]
+        if parent_id is not None and parent_id not in allowed:
+            stack.append(parent_id)
+    return allowed
+
+
 def run_access(db, user, rid, edit=False):
     run = get(db, runs, rid)
     experiment_access(db, user, run["experimentId"], edit)
+    if user.role == "reviewer":
+        if rid not in reviewer_allowed_run_ids(db, user.id, run["experimentId"]):
+            raise HTTPException(403, "You do not have access to this analysis version.")
     return run
 
 
@@ -277,7 +346,15 @@ def public_experiment(db, row):
     status = db.scalar(
         select(reviews.c.status).where(reviews.c.experimentId == eid).order_by(reviews.c.id.desc()).limit(1)
     )
-    result = dict(row, isDemo=False, files=[public_file(f) for f in images])
+    collab_count = db.scalar(
+        select(func.count(collaborators.c.id)).where(collaborators.c.experimentId == eid)
+    ) or 0
+    result = dict(
+        row,
+        isDemo=False,
+        files=[public_file(f) for f in images],
+        collaboratorCount=collab_count,
+    )
     if latest:
         result["latestRunId"] = latest
     if status:
