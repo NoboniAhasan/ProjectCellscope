@@ -20,6 +20,9 @@ JSON is camelCase. Errors: HTTP status + `{ "detail": "human message", "code": "
 | GET / PATCH / DELETE | `/experiments/{id}` | partial fields | `Experiment` for reads and edits, 204 on delete |
 | POST | `/experiments/{id}/images` | multipart `file` (png/jpg/tiff, ≤ 20 MB) | `ExperimentFile` |
 | GET | `/experiments/{id}/runs` | — | `AnalysisRun[]` (version history) |
+| GET | `/researchers` | — | `CollaboratorSummary[]` (researcher only: other registered researchers) |
+| GET / POST | `/experiments/{id}/collaborators` | `{email}` (owner only for POST) | `ExperimentCollaborator[]` / `ExperimentCollaborator` |
+| DELETE | `/experiments/{id}/collaborators/{userId}` | — (owner only) | `204` |
 | GET | `/experiments/{id}/reviews` | — | `ReviewAssignment[]` |
 | POST | `/analysis/run` | `{experimentId,fileId,parameters}` | `AnalysisRun` |
 | GET | `/analysis/{id}` | — | `AnalysisRun` |
@@ -32,6 +35,7 @@ JSON is camelCase. Errors: HTTP status + `{ "detail": "human message", "code": "
 | POST | `/analysis/{id}/image-assessment` | — | `ImageAssessment` (saved visual interpretation for this run) |
 | POST | `/analysis/compare` | `{runIds}` | `RunComparison` |
 | GET | `/analysis/{id}/export/csv` · `/export/annotated` · `/report/pdf` | — | file (blob) |
+| GET | `/reviewers` | — | `ReviewerSummary[]` (researcher only: eligible reviewer accounts) |
 | POST | `/analysis/{id}/review` | `{reviewerEmail}` | `ReviewAssignment` |
 | GET | `/reviews/assigned` | — | assignments (+ `experiment`) for the caller |
 | GET | `/reviews/{id}` | — | `{assignment, comments, annotations}` |

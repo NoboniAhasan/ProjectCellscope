@@ -4,8 +4,10 @@ import type {
   ActivityEvent,
   AuthResponse,
   CellMeasurement,
+  CollaboratorSummary,
   Contour,
   Experiment,
+  ExperimentCollaborator,
   ExperimentFile,
   HealthStatus,
   ImageAssessment,
@@ -14,6 +16,7 @@ import type {
   ReviewAnnotation,
   ReviewAssignment,
   ReviewComment,
+  ReviewerSummary,
   Role,
   RunComparison,
   User,
@@ -50,6 +53,12 @@ export interface CellScopeApi {
   deleteExperiment(id: number): Promise<void>;
   uploadImage(experimentId: number, file: File): Promise<ExperimentFile>;
 
+  // collaboration
+  listResearchers(): Promise<CollaboratorSummary[]>;
+  listCollaborators(experimentId: number): Promise<ExperimentCollaborator[]>;
+  addCollaborator(experimentId: number, email: string): Promise<ExperimentCollaborator>;
+  removeCollaborator(experimentId: number, userId: number): Promise<void>;
+
   readImage(url: string): Promise<Blob>;
 
   // analysis
@@ -73,6 +82,7 @@ export interface CellScopeApi {
   exportPdf(runId: number): Promise<Blob>;
 
   // reviews
+  listReviewers(): Promise<ReviewerSummary[]>;
   sendForReview(p: { runId: number; reviewerEmail: string }): Promise<ReviewAssignment>;
   listAssignedReviews(): Promise<Array<ReviewAssignment & { experiment: Experiment }>>;
   listExperimentReviews(experimentId: number): Promise<ReviewAssignment[]>;
@@ -83,7 +93,7 @@ export interface CellScopeApi {
   }>;
   addAnnotation(
     reviewId: number,
-    p: Pick<ReviewAnnotation, 'objectId' | 'region' | 'suggestion'>,
+    p: Pick<ReviewAnnotation, 'objectId' | 'region' | 'contour' | 'suggestion'>,
   ): Promise<ReviewAnnotation>;
   addComment(reviewId: number, text: string): Promise<ReviewComment>;
   decide(

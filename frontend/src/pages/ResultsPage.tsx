@@ -115,7 +115,7 @@ function ResultsView({
   const { user } = useAuth();
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const isOwner = user?.id === experiment.ownerId;
+  const isOwner = user?.role === 'researcher';
 
   const session = useEditSession(measurements, run.id);
   const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -407,9 +407,14 @@ function ResultsView({
               objects={visible}
               selectedId={selectedId}
               onSelect={setSelectedId}
-              mode={editing && tool === 'add' ? 'add' : 'select'}
+              mode={editing && tool === 'polygon' ? 'polygon' : editing && tool === 'add' ? 'add' : 'select'}
               onDraw={(b) => {
                 const id = session.addObject(ellipseContour(b.x + b.width / 2, b.y + b.height / 2, b.width / 2, b.height / 2));
+                setSelectedId(id);
+                setTool('select');
+              }}
+              onPolygon={(contour) => {
+                const id = session.addObject(contour);
                 setSelectedId(id);
                 setTool('select');
               }}

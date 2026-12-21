@@ -71,6 +71,14 @@ export const httpApi: CellScopeApi = {
     return blob(image.href);
   },
 
+  // collaboration
+  listResearchers: () => call(http.get('/researchers')),
+  listCollaborators: (experimentId) => call(http.get(`/experiments/${experimentId}/collaborators`)),
+  addCollaborator: (experimentId, email) => call(http.post(`/experiments/${experimentId}/collaborators`, { email })),
+  removeCollaborator: async (experimentId, userId) => {
+    await call(http.delete(`/experiments/${experimentId}/collaborators/${userId}`));
+  },
+
   // analysis
   runAnalysis: async (p) => fixRun(await call(http.post<AnalysisRun>('/analysis/run', p))),
   getAnalysis: async (id) => fixRun(await call(http.get<AnalysisRun>(`/analysis/${id}`))),
@@ -86,6 +94,7 @@ export const httpApi: CellScopeApi = {
   exportPdf: (runId) => blob(`/analysis/${runId}/report/pdf`),
 
   // reviews
+  listReviewers: () => call(http.get('/reviewers')),
   sendForReview: ({ runId, reviewerEmail }) => call(http.post(`/analysis/${runId}/review`, { reviewerEmail })),
   listAssignedReviews: async () => {
     const list = await call<Array<Awaited<ReturnType<CellScopeApi['listAssignedReviews']>>[number]>>(http.get('/reviews/assigned'));

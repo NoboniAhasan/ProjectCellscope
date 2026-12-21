@@ -227,7 +227,7 @@ backend/.venv/bin/python -m pytest backend/tests/ -v
 
 - **Noboni Ahasan** — Frontend & UI/UX
 - **Umme Qulsum Afifa** — Computer Vision
-- **Shahriar Kabir** — Backend
-- **Baijid Salah Monmoy** — Database & Workflow
-- **Sabiha Akter** — API & Integration (Testing & Deployment in the final phase)
+- **Baijid Salah Monmoy** — Backend & API
+- **Sabiha Akter** — Database & Workflow
+- **Shahriar Kabir** — Testing, Integration & Deployment
 - **Advisor:** Mr. Ashraful Islam Paran
