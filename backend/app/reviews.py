@@ -8,6 +8,7 @@ from .database import users
 from .store import (
     DB,
     Actor,
+    annotation_contours,
     annotations,
     comments,
     create,
@@ -15,6 +16,7 @@ from .store import (
     experiment_access,
     experiments,
     get,
+    is_collaborator,
     measurements,
     now,
     public_experiment,
@@ -45,6 +47,7 @@ class Region(BaseModel):
 class Suggestion(BaseModel):
     objectId: int | None = None
     region: Region | None = None
+    contour: Annotated[list[tuple[float, float]], Field(min_length=3, max_length=256)] | None = None
     suggestion: Message
 
 
@@ -71,9 +74,24 @@ def assignment(db, row):
 
 def review_access(db, user, key, role=None):
     row = get(db, reviews, key)
-    if user.id not in (row["researcherId"], row["reviewerId"]) or (role and role != user.role):
+    allowed = user.id in (row["researcherId"], row["reviewerId"]) or (
+        user.role == "researcher" and is_collaborator(db, user, row["experimentId"])
+    )
+    if not allowed or (role and role != user.role):
         raise HTTPException(403, "You do not have permission for this review.")
     return row
+
+
+@router.get("/reviewers")
+def list_reviewers(user: Actor, db: DB):
+    if user.role != "researcher":
+        raise HTTPException(403, "Only researchers can list eligible reviewers.")
+    rows = db.execute(
+        select(users.c.id, users.c.name, users.c.email)
+        .where(users.c.role == "reviewer")
+        .order_by(users.c.name, users.c.email)
+    ).mappings()
+    return [dict(row) for row in rows]
 
 
 @router.post("/analysis/{rid}/review")
@@ -143,9 +161,20 @@ def detail(key: int, user: Actor, db: DB):
             db.execute(select(table).where(table.c.reviewId == key).order_by(table.c.id)).mappings().all()
         )
 
-    return dict(
-        assignment=assignment(db, row), comments=children(comments), annotations=children(annotations)
-    )
+    anns = [dict(row) for row in children(annotations)]
+    if anns:
+        contour_map = {
+            r["annotationId"]: r["contour"]
+            for r in db.execute(
+                select(annotation_contours).where(
+                    annotation_contours.c.annotationId.in_([a["id"] for a in anns])
+                )
+            ).mappings()
+        }
+        for a in anns:
+            if a["id"] in contour_map:
+                a["contour"] = contour_map[a["id"]]
+    return dict(assignment=assignment(db, row), comments=children(comments), annotations=anns)
 
 
 def add_comment(db, user, row, text):
@@ -170,9 +199,14 @@ def suggest(key: int, body: Suggestion, user: Actor, db: DB):
         )
     ):
         raise HTTPException(422, "Unknown object in this run.")
+    payload = body.model_dump(exclude={"contour"})
     item = create(
-        db, annotations, reviewId=key, authorId=user.id, createdAt=now(), status="open", **body.model_dump()
+        db, annotations, reviewId=key, authorId=user.id, createdAt=now(), status="open", **payload
     )
+    if body.contour is not None:
+        contour_pts = [[float(x), float(y)] for x, y in body.contour]
+        db.execute(annotation_contours.insert().values(annotationId=item["id"], contour=contour_pts))
+        item = dict(item, contour=contour_pts)
     event(
         db,
         user,

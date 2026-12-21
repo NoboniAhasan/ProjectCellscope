@@ -51,12 +51,16 @@ function findExperiment(id: number): DbExperiment {
   return e;
 }
 
-/** Researcher: owner. Reviewer: only if assigned. */
+function isCollab(user: DbUser, expId: number): boolean {
+  return user.role === 'researcher' && (getDb().collaborators ?? []).some((c) => c.experimentId === expId && c.userId === user.id);
+}
+
+/** Researcher: owner or collaborator. Reviewer: only if assigned. */
 function canView(user: DbUser, expId: number): DbExperiment {
   const e = findExperiment(expId);
   const ok =
     user.role === 'researcher'
-      ? e.ownerId === user.id
+      ? e.ownerId === user.id || isCollab(user, expId)
       : getDb().reviews.some((r) => r.experimentId === expId && r.reviewerId === user.id);
   if (!ok) throw new ApiException(403, 'FORBIDDEN', 'You do not have access to this experiment.');
   return e;
@@ -64,8 +68,8 @@ function canView(user: DbUser, expId: number): DbExperiment {
 
 function canEdit(user: DbUser, expId: number): DbExperiment {
   const e = findExperiment(expId);
-  if (user.role !== 'researcher' || e.ownerId !== user.id) {
-    throw new ApiException(403, 'FORBIDDEN', 'Only the experiment owner can do this.');
+  if (user.role !== 'researcher' || (e.ownerId !== user.id && !isCollab(user, expId))) {
+    throw new ApiException(403, 'FORBIDDEN', 'Only the experiment owner or a collaborator can do this.');
   }
   return e;
 }
@@ -87,6 +91,7 @@ function hydrate(e: DbExperiment): Experiment {
       .map((f) => ({ ...f, originalUrl: fileUrl(f.id) })),
     latestRunId: runs.length ? Math.max(...runs.map((r) => r.id)) : undefined,
     reviewStatus: reviews.length ? reviews[reviews.length - 1].status : undefined,
+    collaboratorCount: (d.collaborators ?? []).filter((c) => c.experimentId === e.id).length,
   };
 }
 
@@ -107,7 +112,7 @@ function assignmentOut(a: ReviewAssignment): ReviewAssignment {
 function reviewAccess(user: DbUser, reviewId: number): ReviewAssignment {
   const a = getDb().reviews.find((r) => r.id === reviewId);
   if (!a) throw new ApiException(404, 'NOT_FOUND', 'Review not found.');
-  if (a.researcherId !== user.id && a.reviewerId !== user.id) {
+  if (a.researcherId !== user.id && a.reviewerId !== user.id && !isCollab(user, a.experimentId)) {
     throw new ApiException(403, 'FORBIDDEN', 'You do not have access to this review.');
   }
   return a;
@@ -168,7 +173,7 @@ export const mockApi: CellScopeApi = {
     const d = getDb();
     let list = d.experiments.filter((e) =>
       u.role === 'researcher'
-        ? e.ownerId === u.id
+        ? e.ownerId === u.id || isCollab(u, e.id)
         : d.reviews.some((r) => r.experimentId === e.id && r.reviewerId === u.id),
     );
     const s = p?.search?.trim().toLowerCase();
@@ -192,7 +197,11 @@ export const mockApi: CellScopeApi = {
   },
   async deleteExperiment(id) {
     await delay();
-    canEdit(authUser(), id);
+    const u = authUser();
+    const e = findExperiment(id);
+    if (u.role !== 'researcher' || e.ownerId !== u.id) {
+      throw new ApiException(403, 'FORBIDDEN', 'Only the experiment owner can delete this experiment.');
+    }
     const d = getDb();
     const fileIds = d.files.filter((f) => f.experimentId === id).map((f) => f.id);
     const runIds = d.runs.filter((r) => r.experimentId === id).map((r) => r.id);
@@ -397,6 +406,65 @@ export const mockApi: CellScopeApi = {
     persist();
     return assignmentOut(a);
   },
+  async listReviewers() {
+    await delay(100);
+    const u = authUser();
+    if (u.role !== 'researcher') throw new ApiException(403, 'FORBIDDEN', 'Only researchers can list eligible reviewers.');
+    return getDb()
+      .users.filter((x) => x.role === 'reviewer')
+      .map(({ id, name, email }) => ({ id, name, email }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  },
+  async listResearchers() {
+    await delay(100);
+    const u = authUser();
+    if (u.role !== 'researcher') throw new ApiException(403, 'FORBIDDEN', 'Only researchers can list collaborators.');
+    return getDb()
+      .users.filter((x) => x.role === 'researcher' && x.id !== u.id)
+      .map(({ id, name, email, role }) => ({ id, name, email, role }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  },
+  async listCollaborators(experimentId) {
+    await delay(100);
+    canView(authUser(), experimentId);
+    return (getDb().collaborators ?? []).filter((c) => c.experimentId === experimentId);
+  },
+  async addCollaborator(experimentId, email) {
+    await delay(150);
+    const u = authUser();
+    const e = findExperiment(experimentId);
+    if (u.role !== 'researcher' || e.ownerId !== u.id) {
+      throw new ApiException(403, 'FORBIDDEN', 'Only the experiment owner can manage collaborators.');
+    }
+    const target = getDb().users.find((x) => x.email.toLowerCase() === email.trim().toLowerCase() && x.role === 'researcher');
+    if (!target) throw new ApiException(404, 'NOT_FOUND', 'No researcher account has that email.');
+    if (target.id === u.id) throw new ApiException(422, 'INVALID', 'You already own this experiment.');
+    const list = (getDb().collaborators ??= []);
+    const existing = list.find((c) => c.experimentId === experimentId && c.userId === target.id);
+    if (existing) return existing;
+    const entry = {
+      id: nextId('collaborator'),
+      experimentId,
+      userId: target.id,
+      name: target.name,
+      email: target.email,
+      addedAt: now(),
+    };
+    list.push(entry);
+    persist();
+    return entry;
+  },
+  async removeCollaborator(experimentId, userId) {
+    await delay(150);
+    const u = authUser();
+    const e = findExperiment(experimentId);
+    if (u.role !== 'researcher' || e.ownerId !== u.id) {
+      throw new ApiException(403, 'FORBIDDEN', 'Only the experiment owner can manage collaborators.');
+    }
+    const d = getDb();
+    d.collaborators = (d.collaborators ?? []).filter((c) => !(c.experimentId === experimentId && c.userId === userId));
+    persist();
+  },
   async listAssignedReviews() {
     await delay();
     const u = authUser();
@@ -434,6 +502,7 @@ export const mockApi: CellScopeApi = {
       reviewId,
       objectId: p.objectId,
       region: p.region,
+      contour: p.contour,
       suggestion: p.suggestion,
       status: 'open',
       authorId: u.id,
