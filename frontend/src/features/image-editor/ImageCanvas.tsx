@@ -1,12 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Image as KImage, Layer, Line, Rect, Stage, Text } from 'react-konva';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Circle, Image as KImage, Layer, Line, Rect, Stage, Text } from 'react-konva';
 import type Konva from 'konva';
-import { Maximize, Minus, Plus } from 'lucide-react';
+import { Check, Maximize, Minus, Plus, Undo2, X } from 'lucide-react';
 import { useImage } from '../../hooks/useImage';
 import { cn } from '../../lib/cn';
-import type { CellMeasurement } from '../../types';
+import type { CellMeasurement, Contour } from '../../types';
 
-export type CanvasMode = 'select' | 'add' | 'region';
+export type CanvasMode = 'select' | 'add' | 'region' | 'polygon';
 export interface Box {
   x: number;
   y: number;
@@ -17,6 +17,7 @@ export interface CanvasAnnotation {
   id: number;
   objectId?: number;
   region?: Box;
+  contour?: Contour;
 }
 
 interface Props {
@@ -26,6 +27,9 @@ interface Props {
   onSelect: (id: number | null) => void;
   mode?: CanvasMode;
   onDraw?: (box: Box) => void;
+  onPolygon?: (contour: Contour) => void;
+  polygonColor?: string;
+  draftContour?: Contour;
   showOutlines?: boolean;
   showMask?: boolean;
   annotations?: CanvasAnnotation[];
@@ -49,6 +53,9 @@ export function ImageCanvas({
   onSelect,
   mode = 'select',
   onDraw,
+  onPolygon,
+  polygonColor = LIME,
+  draftContour,
   showOutlines = true,
   showMask = false,
   annotations = [],
@@ -64,6 +71,43 @@ export function ImageCanvas({
   const [view, setView] = useState({ scale: 1, x: 0, y: 0 });
   const [hover, setHover] = useState<number | null>(null);
   const [draft, setDraft] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
+  const [polyPts, setPolyPts] = useState<Contour>([]);
+  const [cursorPt, setCursorPt] = useState<[number, number] | null>(null);
+
+  useEffect(() => {
+    if (mode !== 'polygon') {
+      setPolyPts([]);
+      setCursorPt(null);
+    }
+  }, [mode]);
+
+  const finishPolygon = useCallback(() => {
+    if (polyPts.length < 3) return;
+    const pts = polyPts;
+    setPolyPts([]);
+    setCursorPt(null);
+    onPolygon?.(pts);
+  }, [polyPts, onPolygon]);
+
+  useEffect(() => {
+    if (mode !== 'polygon') return;
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.key === 'Enter' && polyPts.length >= 3) {
+        e.preventDefault();
+        finishPolygon();
+      } else if (e.key === 'Escape') {
+        setPolyPts([]);
+        setCursorPt(null);
+      } else if (e.key === 'Backspace' && polyPts.length > 0) {
+        e.preventDefault();
+        setPolyPts((p) => p.slice(0, -1));
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [mode, polyPts.length, finishPolygon]);
 
   useEffect(() => {
     const el = wrap.current;
@@ -138,14 +182,37 @@ export function ImageCanvas({
           if (p) zoomBy(e.evt.deltaY > 0 ? 1 / 1.12 : 1.12, p.x, p.y);
         }}
         onClick={(e) => {
-          if (mode === 'select' && e.target === e.target.getStage()) onSelect(null);
+          if (mode === 'select' && e.target === e.target.getStage()) {
+            onSelect(null);
+            return;
+          }
+          if (mode === 'polygon') {
+            const p = toImg(e.target.getStage()!);
+            if (!p) return;
+            if (polyPts.length >= 3) {
+              const [fx, fy] = polyPts[0];
+              if (Math.hypot(p.x - fx, p.y - fy) * view.scale < 12) {
+                finishPolygon();
+                return;
+              }
+            }
+            setPolyPts((prev) => [...prev, [p.x, p.y]]);
+          }
+        }}
+        onDblClick={() => {
+          if (mode === 'polygon' && polyPts.length >= 3) finishPolygon();
         }}
         onMouseDown={(e) => {
-          if (mode === 'select') return;
+          if (mode === 'select' || mode === 'polygon') return;
           const p = toImg(e.target.getStage()!);
           if (p) setDraft({ x0: p.x, y0: p.y, x1: p.x, y1: p.y });
         }}
         onMouseMove={(e) => {
+          if (mode === 'polygon') {
+            const p = toImg(e.target.getStage()!);
+            if (p) setCursorPt([p.x, p.y]);
+            return;
+          }
           if (!draft) return;
           const p = toImg(e.target.getStage()!);
           if (p) setDraft({ ...draft, x1: p.x, y1: p.y });
@@ -206,11 +273,10 @@ export function ImageCanvas({
                 listening={false}
               />
             ))}
-          {annotations.map(
-            (a) =>
-              a.region && (
+          {annotations.map((a) => (
+            <Fragment key={a.id}>
+              {a.region && (
                 <Rect
-                  key={a.id}
                   {...a.region}
                   stroke={AMBER}
                   strokeWidth={2}
@@ -219,7 +285,61 @@ export function ImageCanvas({
                   fill="rgba(251,191,36,0.08)"
                   listening={false}
                 />
-              ),
+              )}
+              {a.contour && a.contour.length >= 3 && (
+                <Line
+                  points={a.contour.flat()}
+                  closed
+                  lineJoin="round"
+                  stroke={AMBER}
+                  strokeWidth={2.2}
+                  dash={[8, 5]}
+                  strokeScaleEnabled={false}
+                  fill="rgba(251,191,36,0.10)"
+                  listening={false}
+                />
+              )}
+            </Fragment>
+          ))}
+          {draftContour && draftContour.length >= 3 && (
+            <Line
+              points={draftContour.flat()}
+              closed
+              lineJoin="round"
+              stroke={polygonColor}
+              strokeWidth={2.4}
+              dash={[6, 4]}
+              strokeScaleEnabled={false}
+              fill="rgba(251,191,36,0.14)"
+              listening={false}
+            />
+          )}
+          {polyPts.length > 0 && (
+            <>
+              <Line
+                points={(cursorPt ? [...polyPts, cursorPt] : polyPts).flat()}
+                closed={polyPts.length >= 3 && !cursorPt}
+                lineJoin="round"
+                stroke={polygonColor}
+                strokeWidth={2.2}
+                dash={[6, 4]}
+                strokeScaleEnabled={false}
+                fill={polyPts.length >= 3 ? 'rgba(163,230,53,0.10)' : undefined}
+                listening={false}
+              />
+              {polyPts.map(([px, py], i) => (
+                <Circle
+                  key={i}
+                  x={px}
+                  y={py}
+                  radius={(i === 0 ? 5.5 : 3.5) / view.scale}
+                  fill={i === 0 ? polygonColor : '#ffffff'}
+                  stroke="#000000"
+                  strokeWidth={1 / view.scale}
+                  listening={false}
+                />
+              ))}
+            </>
           )}
           {draft && (
             <Rect
@@ -250,6 +370,26 @@ export function ImageCanvas({
           <Maximize className="h-4 w-4" />
         </ZoomBtn>
       </div>
+      {mode === 'polygon' && (
+        <div className="image-label absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full px-3 py-1.5 text-xs">
+          <span>{polyPts.length === 0 ? 'Click to place polygon points' : `${polyPts.length} pts — click first point or Finish`}</span>
+          {polyPts.length > 0 && (
+            <button type="button" onClick={() => setPolyPts((p) => p.slice(0, -1))} className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 hover:bg-white/15" aria-label="Undo last point">
+              <Undo2 className="h-3.5 w-3.5" /> Undo
+            </button>
+          )}
+          {polyPts.length >= 3 && (
+            <button type="button" onClick={finishPolygon} className="inline-flex items-center gap-1 rounded-full bg-emerald-500 px-2.5 py-0.5 font-semibold text-white hover:bg-emerald-600">
+              <Check className="h-3.5 w-3.5" /> Finish
+            </button>
+          )}
+          {polyPts.length > 0 && (
+            <button type="button" onClick={() => { setPolyPts([]); setCursorPt(null); }} className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 hover:bg-white/15" aria-label="Cancel polygon">
+              <X className="h-3.5 w-3.5" /> Cancel
+            </button>
+          )}
+        </div>
+      )}
       <div className="image-label pointer-events-none absolute bottom-3 left-3 px-3 py-1 text-[11px]">
         {Math.round(view.scale * 100)}% · scroll to zoom · drag to pan
       </div>
