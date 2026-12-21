@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { CheckCircle2, FilePlus2, FlaskConical, GitBranch, Lightbulb, MessageSquare, ScanSearch, Send, type LucideIcon } from 'lucide-react';
+import { CheckCircle2, FilePlus2, FlaskConical, GitBranch, Lightbulb, MessageSquare, ScanSearch, Send, Users, type LucideIcon } from 'lucide-react';
 import { Skeleton } from '../../components/ui/Feedback';
 import { timeAgo } from '../../lib/format';
 import type { ActivityEvent } from '../../types';
@@ -10,6 +10,7 @@ const META: Record<ActivityEvent['type'], { icon: LucideIcon; tone: string }> = 
   upload: { icon: FilePlus2, tone: 'text-foreground/85 bg-muted' },
   analysis: { icon: ScanSearch, tone: 'text-primary bg-primary/10' },
   correction: { icon: GitBranch, tone: 'text-amber-800 bg-[var(--sand)]' },
+  collaborator: { icon: Users, tone: 'text-violet-800 bg-violet-400/15' },
   review_sent: { icon: Send, tone: 'text-amber-800 bg-[var(--sand)]' },
   comment: { icon: MessageSquare, tone: 'text-foreground/85 bg-muted' },
   suggestion: { icon: Lightbulb, tone: 'text-amber-800 bg-amber-400/15' },

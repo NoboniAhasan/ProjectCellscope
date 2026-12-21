@@ -19,6 +19,15 @@ export const useMeasurements = (runId: number) =>
 export const useQuality = (runId: number) =>
   useQuery({ queryKey: ['quality', runId], queryFn: () => api.getQuality(runId), enabled: Number.isFinite(runId), retry: false });
 
+export const useResearchers = (enabled = true) =>
+  useQuery({ queryKey: ['researchers'], queryFn: () => api.listResearchers(), enabled });
+
+export const useCollaborators = (experimentId: number) =>
+  useQuery({ queryKey: ['collaborators', experimentId], queryFn: () => api.listCollaborators(experimentId), enabled: Number.isFinite(experimentId) });
+
+export const useReviewers = (enabled = true) =>
+  useQuery({ queryKey: ['reviewers'], queryFn: () => api.listReviewers(), enabled });
+
 export const useAssignedReviews = () =>
   useQuery({ queryKey: ['reviews'], queryFn: () => api.listAssignedReviews() });
 
