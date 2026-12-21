@@ -1,9 +1,10 @@
 import { MediaImage } from '../../components/ui/MediaImage';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { FlaskConical, Images, Trash2 } from 'lucide-react';
+import { FlaskConical, Images, Trash2, Users } from 'lucide-react';
 import { Badge } from '../../components/ui/Badge';
 import { GlassCard } from '../../components/ui/GlassCard';
+import { useAuth } from '../../hooks/useAuth';
 import { timeAgo } from '../../lib/format';
 import type { Experiment } from '../../types';
 
@@ -27,6 +28,8 @@ export function ExperimentCard({
   index: number;
   onDelete: (e: Experiment) => void;
 }) {
+  const { user } = useAuth();
+  const isOwner = !user || user.id === e.ownerId;
   const thumb = e.files[0]?.originalUrl;
   return (
     <motion.div
@@ -54,6 +57,10 @@ export function ExperimentCard({
             <div className="absolute bottom-3 left-4 right-4 flex flex-wrap items-center gap-1.5">
               <ReviewStatusBadge status={e.reviewStatus} />
               {e.latestRunId && <Badge tone="cyan">Analysed</Badge>}
+              {!isOwner && <Badge tone="violet">Shared</Badge>}
+              {!!e.collaboratorCount && e.collaboratorCount > 0 && (
+                <Badge tone="slate" className="gap-1"><Users className="h-3 w-3" /> {e.collaboratorCount}</Badge>
+              )}
             </div>
           </div>
           <div className="p-5">
@@ -70,16 +77,18 @@ export function ExperimentCard({
           </div>
         </GlassCard>
       </Link>
-      <button
-        aria-label={`Delete ${e.title}`}
-        onClick={(ev) => {
-          ev.preventDefault();
-          onDelete(e);
-        }}
-        className="absolute right-3 top-3 z-10 rounded-xl border border-border bg-card/95 p-2 text-foreground opacity-100 backdrop-blur-md lg:opacity-0 transition hover:border-rose-400/50 hover:text-rose-800 focus:opacity-100 group-hover:opacity-100"
-      >
-        <Trash2 className="h-4 w-4" />
-      </button>
+      {isOwner && (
+        <button
+          aria-label={`Delete ${e.title}`}
+          onClick={(ev) => {
+            ev.preventDefault();
+            onDelete(e);
+          }}
+          className="absolute right-3 top-3 z-10 rounded-xl border border-border bg-card/95 p-2 text-foreground opacity-100 backdrop-blur-md lg:opacity-0 transition hover:border-rose-400/50 hover:text-rose-800 focus:opacity-100 group-hover:opacity-100"
+        >
+          <Trash2 className="h-4 w-4" />
+        </button>
+      )}
     </motion.div>
   );
 }
