@@ -13,6 +13,28 @@ export interface User {
   createdAt: string;
 }
 
+export interface ReviewerSummary {
+  id: number;
+  name: string;
+  email: string;
+}
+
+export interface CollaboratorSummary {
+  id: number;
+  name: string;
+  email: string;
+  role: Role;
+}
+
+export interface ExperimentCollaborator {
+  id: number;
+  experimentId: number;
+  userId: number;
+  name: string;
+  email: string;
+  addedAt: string;
+}
+
 export interface AuthResponse {
   token: string;
   user: User;
@@ -43,6 +65,7 @@ export interface Experiment {
   files: ExperimentFile[];
   latestRunId?: number;
   reviewStatus?: ReviewStatus;
+  collaboratorCount?: number;
   isDemo: boolean;
 }
 
@@ -119,7 +142,7 @@ export interface QualityReport {
 
 export interface ActivityEvent {
   id: string;
-  type: 'created' | 'upload' | 'analysis' | 'correction' | 'review_sent' | 'comment' | 'suggestion' | 'decision';
+  type: 'created' | 'upload' | 'analysis' | 'correction' | 'collaborator' | 'review_sent' | 'comment' | 'suggestion' | 'decision';
   at: string;
   actor?: string;
   title: string;
@@ -268,6 +291,7 @@ export interface ReviewAnnotation {
   reviewId: number;
   objectId?: number;
   region?: { x: number; y: number; width: number; height: number };
+  contour?: Contour;
   suggestion: string;
   status: 'open' | 'accepted' | 'rejected';
   authorId: number;

@@ -7,6 +7,7 @@
     "dev": "npm --prefix frontend run dev",
     "dev:api": "python -m uvicorn app.main:app --reload --port 8000 --app-dir backend",
     "dev:all": "concurrently -k -n web,api -c cyan,magenta \"npm run dev\" \"npm run dev:api\"",
+    "tunnel": "cloudflared tunnel --url http://127.0.0.1:5173",
     "build": "npm --prefix frontend run build",
     "test": "npm --prefix frontend test",
     "typecheck": "npm --prefix frontend run typecheck"
