@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { ArrowLeft, ChevronDown, FlaskConical, MessagesSquare, Play, SlidersHorizontal, Workflow } from 'lucide-react';
+import { ArrowLeft, ChevronDown, FlaskConical, MessagesSquare, Play, SlidersHorizontal, Users, Workflow } from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
@@ -21,6 +21,8 @@ import { UploadZone } from '../features/analysis/UploadZone';
 import { WorkflowRail } from '../features/analysis/WorkflowRail';
 import { ActivityFeed } from '../features/dashboard/ActivityFeed';
 import { ReviewStatusBadge } from '../features/dashboard/ExperimentCard';
+import { CollaboratorsModal } from '../features/experiments/CollaboratorsModal';
+import { useAuth } from '../hooks/useAuth';
 import { useExperiment, useExperimentReviews, useRuns } from '../hooks/queries';
 import { defaultParameters, PRESETS } from '../lib/presets';
 import { formatBytes, formatDate, timeAgo } from '../lib/format';
@@ -48,6 +50,7 @@ type Settings = z.infer<typeof settingsSchema>;
 
 export default function ExperimentPage() {
   const id = Number(useParams().id);
+  const { user } = useAuth();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const expQ = useExperiment(id);
@@ -56,6 +59,7 @@ export default function ExperimentPage() {
   const activityQ = useQuery({ queryKey: ['activity', 'exp', id], queryFn: () => api.getActivity({ experimentId: id }), enabled: Number.isFinite(id) });
   const [pickedFile, setPickedFile] = useState<number | null>(null);
   const [advanced, setAdvanced] = useState(false);
+  const [collabOpen, setCollabOpen] = useState(false);
 
   const exp = expQ.data;
   const fileId = pickedFile ?? exp?.files[exp.files.length - 1]?.id ?? null;
@@ -108,6 +112,7 @@ export default function ExperimentPage() {
 
   const runs = runsQ.data ?? [];
   const reviews = reviewsQ.data ?? [];
+  const isOwner = user?.id === exp.ownerId;
   const workflow = [
     exp.files.length > 0,
     runs.length > 0,
@@ -128,14 +133,19 @@ export default function ExperimentPage() {
             <p className="mt-1.5 max-w-2xl text-muted-foreground">{exp.description || 'No description.'}</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            {!isOwner && <Badge tone="violet">Shared with you</Badge>}
             {exp.sampleReference && <Badge tone="violet">{exp.sampleReference}</Badge>}
             <ReviewStatusBadge status={exp.reviewStatus} />
             <Badge tone="slate">Created {formatDate(exp.createdAt)}</Badge>
+            <Button size="sm" variant="glass" icon={<Users className="h-3.5 w-3.5" />} onClick={() => setCollabOpen(true)}>
+              Collaborators{exp.collaboratorCount ? ` (${exp.collaboratorCount})` : ''}
+            </Button>
           </div>
         </div>
       </div>
 
       <WorkflowRail done={workflow} />
+      <CollaboratorsModal open={collabOpen} onClose={() => setCollabOpen(false)} experimentId={exp.id} isOwner={isOwner} />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         {/* left — image workspace */}
